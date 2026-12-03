@@ -18,6 +18,7 @@ local row1Keys = ['q', 'w', 'e', 'r', 't', 'y', 'u', 'i', 'o', 'p'];
 local row2Keys = ['a', 's', 'd', 'f', 'g', 'h', 'j', 'k', 'l'];
 local row3Keys = ['z', 'x', 'c', 'v', 'b', 'n', 'm'];
 local chineseRows = [row1Keys[:-1], row2Keys[:-1] + ['p'], row3Keys + ['l']];
+local backspaceToL = 0.01;
 
 {
   // Custom.libsonnet 里如果写了 left_enlarge_config，会覆盖上面的默认值；没写就用默认值。
@@ -71,7 +72,7 @@ local chineseRows = [row1Keys[:-1], row2Keys[:-1] + ['p'], row3Keys + ['l']];
       local total = sum([weight(k) for k in row]);
       { [k]: available * weight(k) / total for k in row };
     local finalWidths = rowWidths(0) + rowWidths(1) + rowWidths(2);
-    [s + { size: pct(finalWidths[s.key]), bounds: {} } for s in letterSpecs],
+    [s + { size: pct(finalWidths[s.key] + (if s.key == 'l' then backspaceToL else 0)), bounds: {} } for s in letterSpecs],
 
   patchChineseLayout(keyboardLayout, cfg)::
     local base = self.patchLayout(keyboardLayout, cfg);
@@ -79,6 +80,7 @@ local chineseRows = [row1Keys[:-1], row2Keys[:-1] + ['p'], row3Keys + ['l']];
     local spaceWidth = sizes['space键size'].width.percentage;
     local shiftWidth = sizes['shift键size'].width.percentage;
     local bottomTransfer = 0.03;  // 从 123 挪给中英键，底行总宽不变。
+    local enterToPunctuation = 0.03;
     local cell(k) = { Cell: k + 'Button' };
     local moveRows(rows) = [
       rows[i] { HStack+: { subviews:
@@ -104,6 +106,10 @@ local chineseRows = [row1Keys[:-1], row2Keys[:-1] + ['p'], row3Keys + ['l']];
     base {
       '竖屏中文26键': moveLayout(base['竖屏中文26键']),
       '竖屏按键尺寸'+: {
+        'backspace键size': pct(cfg.backspace - backspaceToL),
+        'enter键size': pct(sizes['enter键size'].width.percentage - enterToPunctuation),
+        // 底行标点 spaceLeftButton 实际读取 spaceRight键size。
+        'spaceRight键size': pct(sizes['spaceRight键size'].width.percentage + enterToPunctuation),
         '123键size': pct(sizes['123键size'].width.percentage - bottomTransfer),
         'cn2en键size': pct(sizes['cn2en键size'].width.percentage + bottomTransfer),
         'space键size': { width: { percentage: spaceWidth - shiftWidth } },
