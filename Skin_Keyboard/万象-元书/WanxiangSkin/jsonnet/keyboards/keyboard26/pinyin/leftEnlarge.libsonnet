@@ -4,10 +4,10 @@ local config = {
   enable: true,
   row1: [0.115, 0.110, 0.105, 0.102],  // q w e r
   row2: [0.115, 0.113, 0.112, 0.111],  // a s d f（a 比 z 小一点）
-  row2_edge_margin: 0,                 // a 左侧、l 右侧留白；0 = 铺满（原版 0.05）
+  row2_edge_margin: 0,  // a 左侧、l 右侧留白；0 = 铺满（原版 0.05）
   row3: [0.120, 0.113, 0.107, 0.103],  // z x c v
-  shift: 0.125,                        // 原版 0.15
-  backspace: 0.13,                     // 原版 0.15
+  shift: 0.125,  // 原版 0.15
+  backspace: 0.13,  // 原版 0.15
 };
 
 local sum(arr) = std.foldl(function(acc, x) acc + x, arr, 0);
@@ -27,7 +27,7 @@ local row3Keys = ['z', 'x', 'c', 'v', 'b', 'n', 'm'];
     context.orientation == 'portrait' && !includeSemicolon && cfg.enable,
 
   patchLayout(keyboardLayout, cfg)::
-    keyboardLayout + {
+    keyboardLayout {
       '竖屏按键尺寸'+: {
         'shift键size': pct(cfg.shift),
         'backspace键size': pct(cfg.backspace),
@@ -58,4 +58,46 @@ local row3Keys = ['z', 'x', 'c', 'v', 'b', 'n', 'm'];
       )
       for spec in letterSpecs
     ],
+} + {
+  patchLayout(keyboardLayout, cfg)::
+    local base = super.patchLayout(keyboardLayout, cfg);
+    local sizes = base['竖屏按键尺寸'];
+    local spaceWidth = sizes['space键size'].width.percentage;
+    local shiftWidth = sizes['shift键size'].width.percentage;
+    local shift = { Cell: 'shiftButton' };
+
+    local moveRow(row) = row {
+      HStack+: {
+        subviews: std.flattenArrays([
+          // 原位置只留等宽空白，不再绑定 Shift 动作。
+          if cell == shift then [{ Cell: 'shiftGap' }]
+          // 空格右边放原来的 Shift 键，保留它的全部绑定。
+          else if cell == { Cell: 'spaceButton' } then [cell, shift]
+          else [cell]
+          for cell in row.HStack.subviews
+        ]),
+      },
+    };
+
+    local moveLayout(layout) = layout {
+      shiftGap: { size: sizes['shift键size'] },
+      keyboardLayout: [
+        if std.objectHas(group, 'HStack') &&
+           std.get(group.HStack, 'style') == 'keyboardStyle' then
+          group {
+            HStack+: { subviews: [moveRow(row) for row in group.HStack.subviews] },
+          }
+        else group
+        for group in layout.keyboardLayout
+      ],
+    };
+
+    assert spaceWidth > shiftWidth : '空格宽度不足以容纳 Shift';
+    base {
+      '竖屏中文26键': moveLayout(base['竖屏中文26键']),
+      '竖屏英文26键': moveLayout(base['竖屏英文26键']),
+      '竖屏按键尺寸'+: {
+        'space键size': { width: { percentage: spaceWidth - shiftWidth } },
+      },
+    },
 }
