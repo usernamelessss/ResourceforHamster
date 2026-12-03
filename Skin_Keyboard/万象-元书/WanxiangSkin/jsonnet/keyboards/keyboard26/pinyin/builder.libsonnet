@@ -57,7 +57,7 @@ local createBackslashNotification(key, bounds={}) = {
     local leftEnlargeConfig = leftEnlarge.resolveConfig(settings);
     local leftEnlargeEnabled = leftEnlarge.enabled(context, includeSemicolon, leftEnlargeConfig);
     local layout =
-      if leftEnlargeEnabled then leftEnlarge.patchLayout(keyboardLayout, leftEnlargeConfig) else keyboardLayout;
+      if leftEnlargeEnabled then leftEnlarge.patchChineseLayout(keyboardLayout, leftEnlargeConfig) else keyboardLayout;
     local swipeAssistMode = swipeAssist.resolveSwipeAssistMode(context);
     local swipeDataRoot = pinyinData.genSwipeData(context.deviceType);
     local dataSwipeUp = if std.objectHas(swipeDataRoot, 'swipe_up') then swipeDataRoot.swipe_up else {};
@@ -70,7 +70,7 @@ local createBackslashNotification(key, bounds={}) = {
     local swipeDown = rawSwipeDown;
     local baseLetterSpecs = letter26KeysSpecs.get26KeySpecs(orientation, layout, includeSemicolon);
     local letterSpecs =
-      if leftEnlargeEnabled then leftEnlarge.patchLetterSpecs(baseLetterSpecs, leftEnlargeConfig) else baseLetterSpecs;
+      if leftEnlargeEnabled then leftEnlarge.patchChineseLetterSpecs(baseLetterSpecs, leftEnlargeConfig) else baseLetterSpecs;
     local letterKeys = [spec.key for spec in letterSpecs];
     local hintData =
       if swipeAssistMode == 'up' then

@@ -1,5 +1,5 @@
 // 26 键竖屏：左侧前四列字母键放大，从左往右递减；右侧字母键和 Shift / 删除键让出宽度。
-// 中文 26 键和英文 26 键共用这一份配置，两边布局保持一致。横屏、27 键不受影响。
+// 中文竖屏 26 键单独重排，英文保留原行序。横屏、27 键不受影响。
 local config = {
   enable: true,
   row1: [0.115, 0.110, 0.105, 0.102],  // q w e r
@@ -17,6 +17,7 @@ local ratio(part, whole) =
 local row1Keys = ['q', 'w', 'e', 'r', 't', 'y', 'u', 'i', 'o', 'p'];
 local row2Keys = ['a', 's', 'd', 'f', 'g', 'h', 'j', 'k', 'l'];
 local row3Keys = ['z', 'x', 'c', 'v', 'b', 'n', 'm'];
+local chineseRows = [row1Keys[:-1], row2Keys[:-1] + ['p'], row3Keys + ['l']];
 
 {
   // Custom.libsonnet 里如果写了 left_enlarge_config，会覆盖上面的默认值；没写就用默认值。
@@ -58,34 +59,41 @@ local row3Keys = ['z', 'x', 'c', 'v', 'b', 'n', 'm'];
       )
       for spec in letterSpecs
     ],
-} + {
-  patchLayout(keyboardLayout, cfg)::
-    local base = super.patchLayout(keyboardLayout, cfg);
+
+  patchChineseLetterSpecs(letterSpecs, cfg)::
+    local enlarged = self.patchLetterSpecs(letterSpecs, cfg);
+    local widths = { [s.key]: s.size.width.percentage for s in enlarged };
+    // 保留每行偏宽的左侧触控区；换行的 P / L 按新行右侧键的比例分配空间。
+    local weight(k) = widths[if k == 'p' then 'k' else if k == 'l' then 'm' else k];
+    local rowWidths(i) =
+      local row = chineseRows[i];
+      local available = if i == 2 then 1 - cfg.backspace else 1;
+      local total = sum([weight(k) for k in row]);
+      { [k]: available * weight(k) / total for k in row };
+    local finalWidths = rowWidths(0) + rowWidths(1) + rowWidths(2);
+    [s + { size: pct(finalWidths[s.key]), bounds: {} } for s in letterSpecs],
+
+  patchChineseLayout(keyboardLayout, cfg)::
+    local base = self.patchLayout(keyboardLayout, cfg);
     local sizes = base['竖屏按键尺寸'];
     local spaceWidth = sizes['space键size'].width.percentage;
     local shiftWidth = sizes['shift键size'].width.percentage;
-    local shift = { Cell: 'shiftButton' };
-
-    local moveRow(row) = row {
-      HStack+: {
-        subviews: std.flattenArrays([
-          // 原位置只留等宽空白，不再绑定 Shift 动作。
-          if cell == shift then [{ Cell: 'shiftGap' }]
-          // 空格右边放原来的 Shift 键，保留它的全部绑定。
-          else if cell == { Cell: 'spaceButton' } then [cell, shift]
-          else [cell]
-          for cell in row.HStack.subviews
-        ]),
-      },
-    };
+    local bottomTransfer = 0.03;  // 从 123 挪给中英键，底行总宽不变。
+    local cell(k) = { Cell: k + 'Button' };
+    local moveRows(rows) = [
+      rows[i] { HStack+: { subviews:
+        if i < 3 then [cell(k) for k in chineseRows[i]] + (if i == 2 then [cell('backspace')] else [])
+        else std.flattenArrays([if c == cell('space') then [c, cell('shift')] else [c] for c in rows[i].HStack.subviews]),
+      } }
+      for i in std.range(0, std.length(rows) - 1)
+    ];
 
     local moveLayout(layout) = layout {
-      shiftGap: { size: sizes['shift键size'] },
       keyboardLayout: [
         if std.objectHas(group, 'HStack') &&
            std.get(group.HStack, 'style') == 'keyboardStyle' then
           group {
-            HStack+: { subviews: [moveRow(row) for row in group.HStack.subviews] },
+            HStack+: { subviews: moveRows(group.HStack.subviews) },
           }
         else group
         for group in layout.keyboardLayout
@@ -95,8 +103,9 @@ local row3Keys = ['z', 'x', 'c', 'v', 'b', 'n', 'm'];
     assert spaceWidth > shiftWidth : '空格宽度不足以容纳 Shift';
     base {
       '竖屏中文26键': moveLayout(base['竖屏中文26键']),
-      '竖屏英文26键': moveLayout(base['竖屏英文26键']),
       '竖屏按键尺寸'+: {
+        '123键size': pct(sizes['123键size'].width.percentage - bottomTransfer),
+        'cn2en键size': pct(sizes['cn2en键size'].width.percentage + bottomTransfer),
         'space键size': { width: { percentage: spaceWidth - shiftWidth } },
       },
     },
